@@ -115,7 +115,6 @@ const key = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0
 
 // ----- התחברות -----
 function showAuth(){ $("auth").classList.remove("hide"); $("app").classList.add("hide"); }
-let signup = false;
 $("aswitch").onclick = () => { signup = !signup; $("atitle").textContent = signup ? "הרשמה" : "התחברות"; $("abtn").textContent = signup ? "הירשם" : "התחבר"; $("aswitch").textContent = signup ? "יש לי חשבון, להתחברות" : "אין לי חשבון, להרשמה"; };
 $("abtn").onclick = async () => {
   $("aerr").textContent = "";
