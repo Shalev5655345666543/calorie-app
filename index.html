@@ -95,6 +95,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}td{border-top:1px solid
       <div class="row"><span>BMI</span><span class="big" id="bmi"></span></div><div class="mu" id="bmic"></div>
       <table id="tb" style="margin-top:10px"></table>
       <button id="apply" style="width:100%;margin-top:12px">קבע כיעדים יומיים</button>
+      <div class="mu" id="pmsg"></div>
       <p class="mu">הערכות כלליות בלבד ולא ייעוץ רפואי. BMI לא מבחין בין שריר לשומן. במצב רפואי או בהריון כדאי להתייעץ עם רופא או תזונאי.</p>
     </div>
   </section>
@@ -114,6 +115,7 @@ const key = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0
 
 // ----- התחברות -----
 function showAuth(){ $("auth").classList.remove("hide"); $("app").classList.add("hide"); }
+let signup = false;
 $("aswitch").onclick = () => { signup = !signup; $("atitle").textContent = signup ? "הרשמה" : "התחברות"; $("abtn").textContent = signup ? "הירשם" : "התחבר"; $("aswitch").textContent = signup ? "יש לי חשבון, להתחברות" : "אין לי חשבון, להרשמה"; };
 $("abtn").onclick = async () => {
   $("aerr").textContent = "";
@@ -122,9 +124,12 @@ $("abtn").onclick = async () => {
   if (error) $("aerr").textContent = error.message;
 };
 $("out").onclick = () => sb.auth.signOut();
+let loadedFor = null;
 sb.auth.onAuthStateChange(async (_e, s) => {
   session = s; user = s ? s.user : null;
-  if (!user) return showAuth();
+  if (!user) { loadedFor = null; return showAuth(); }
+  if (user.id === loadedFor) return;
+  loadedFor = user.id;
   $("auth").classList.add("hide"); $("app").classList.remove("hide");
   const { data } = await sb.from("profiles").select("data").eq("user_id", user.id).maybeSingle();
   if (data && data.data) profile = Object.assign(profile, data.data);
@@ -171,7 +176,7 @@ $("file").onchange = e => {
 $("go").onclick = async () => {
   $("err").textContent = ""; $("go").disabled = true; $("go").textContent = "מנתח…";
   try {
-    const rs = await fetch("/api/analyze", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + session.access_token }, body: JSON.stringify({ image: img, mime: "image/jpeg", note: $("note").value }) });
+    const rs = await fetch("/api/analyze", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + session.access_token }, signal: AbortSignal.timeout(65000), body: JSON.stringify({ image: img, mime: "image/jpeg", note: $("note").value }) });
     const j = await rs.json(); if (!rs.ok) throw new Error(j.error || "שגיאה");
     const items = j.items || [], t = { c: 0, p: 0, cb: 0, f: 0 };
     $("items").innerHTML = "";
@@ -179,7 +184,7 @@ $("go").onclick = async () => {
       const d = document.createElement("div"); d.className = "item"; d.textContent = (i.name || "?") + (i.grams ? " (~" + r(i.grams) + " ג׳)" : "") + " — " + r(i.calories) + " קל׳"; $("items").append(d); });
     $("rc").value = r(t.c); $("rp").value = r(t.p); $("rcb").value = r(t.cb); $("rf").value = r(t.f); $("rn").value = j.name || "";
     $("res").classList.remove("hide");
-  } catch (e) { $("err").textContent = e.message; }
+  } catch (e) { $("err").textContent = (e.name === "TimeoutError" || e.name === "AbortError") ? "הניתוח לקח יותר מדי זמן, נסה שוב" : e.message; }
   $("go").disabled = false; $("go").textContent = "חשב קלוריות";
 };
 $("add").onclick = async () => {
@@ -211,11 +216,15 @@ $("calc").onclick = () => {
   $("tb").innerHTML = ""; rows.forEach(([a, v]) => { const tr = document.createElement("tr"); const t1 = document.createElement("td"), t2 = document.createElement("td"); t1.textContent = a; t2.textContent = v; tr.append(t1, t2); $("tb").append(tr); });
   $("bmi").textContent = bmi.toFixed(1); $("bmic").textContent = cat; $("out2").classList.remove("hide");
   calcRes = { body: b, goals: { c: kcal, p: pro, cb: carb, f: fat } };
+  profile.body = b; saveProfile("הנתונים נשמרו. לחץ על ״קבע כיעדים יומיים״ כדי לעדכן את המדים.");
 };
+async function saveProfile(okMsg){
+  const { error } = await sb.from("profiles").upsert({ user_id: user.id, data: profile });
+  $("pmsg").textContent = error ? "שגיאה בשמירה: " + error.message : okMsg; return !error;
+}
 $("apply").onclick = async () => {
   if (!calcRes) return; profile.body = calcRes.body; profile.goals = calcRes.goals;
-  const { error } = await sb.from("profiles").upsert({ user_id: user.id, data: profile });
-  if (error) return alert(error.message); tab(1); render();
+  if (await saveProfile("היעדים נשמרו.")) { tab(1); render(); }
 };
 </script>
 </body>
