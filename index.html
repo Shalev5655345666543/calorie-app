@@ -33,6 +33,8 @@ table{width:100%;border-collapse:collapse;font-size:14px}td{border-top:1px solid
 <main>
 <h1>מעקב קלוריות 🥗</h1>
 
+<div id="boot" class="card"><p class="mu" id="bootmsg">טוען…</p><button class="sec hide" id="retry" style="width:100%" onclick="location.reload()">נסה שוב</button></div>
+
 <!-- התחברות -->
 <div id="auth" class="card hide">
   <h2 id="atitle">התחברות</h2>
@@ -123,8 +125,10 @@ $("abtn").onclick = async () => {
   if (error) $("aerr").textContent = error.message;
 };
 $("out").onclick = () => sb.auth.signOut();
-let loadedFor = null;
+let loadedFor = null, resolved = false;
+setTimeout(() => { if (!resolved) { $("bootmsg").textContent = "לא מצליח להתחבר לשרת. ייתכן שהשרת (Supabase) עצור או שאין חיבור לאינטרנט."; $("retry").classList.remove("hide"); } }, 6000);
 sb.auth.onAuthStateChange(async (_e, s) => {
+  resolved = true; $("boot").classList.add("hide");
   session = s; user = s ? s.user : null;
   if (!user) { loadedFor = null; return showAuth(); }
   if (user.id === loadedFor) return;
@@ -143,7 +147,8 @@ $("t1").onclick = () => tab(1); $("t2").onclick = () => tab(2);
 let meals = [];
 async function render(){
   const k = key(day);
-  const { data } = await sb.from("meals").select("*").eq("user_id", user.id).eq("day", k).order("created_at");
+  const { data, error: merr } = await sb.from("meals").select("*").eq("user_id", user.id).eq("day", k).order("created_at");
+  if (merr) { $("meals").textContent = "שגיאה בטעינת הנתונים: " + merr.message + ". אם הבעיה נמשכת, ייתכן שהשרת עצור."; return; }
   meals = data || [];
   const t = { c: 0, p: 0, cb: 0, f: 0 }; meals.forEach(m => { t.c += +m.c; t.p += +m.p; t.cb += +m.cb; t.f += +m.f; });
   $("dlabel").textContent = k === key(new Date()) ? "היום" : day.toLocaleDateString("he-IL", { weekday: "long", day: "numeric", month: "long" });
